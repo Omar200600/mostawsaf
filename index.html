@@ -1,1 +1,1096 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>مستشفى الأنوار التخصصي | Al-Anwar Specialized Hospital - 3D Axis</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body, html { width: 100%; height: 100%; overflow: hidden; background: #e8f4f8; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  #canvas-container { width: 100%; height: 100%; position: absolute; top: 0; left: 0; z-index: 1; }
 
+  /* شريط علوي منظم بثبات دون اختفاء أي زر */
+  #top-bar {
+    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 35;
+    display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+  }
+  .top-row {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;
+  }
+  .badge {
+    background: rgba(255, 255, 255, 0.96); color: #0b4f6c; padding: 6px 12px;
+    border-radius: 20px; font-weight: bold; font-size: 12px;
+    border: 1.5px solid #b45309; box-shadow: 0 2px 8px rgba(0,0,0,0.14); pointer-events: auto;
+  }
+  #room-indicator { background: rgba(11, 79, 108, 0.96); color: #fff; border-color: #b45309; }
+
+  /* أزرار التفاعل العلوية */
+  #action-btns { display: flex; gap: 6px; flex-wrap: wrap; pointer-events: auto; }
+  .btn-ui {
+    background: linear-gradient(135deg, #0b4f6c, #147a9e); color: #fff; border: 1.5px solid #b45309;
+    padding: 6px 11px; border-radius: 18px; font-size: 11px; font-weight: bold; cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.16);
+  }
+  .btn-ui.green { background: linear-gradient(135deg, #047857, #10b981); border-color: #d1fae5; }
+  .btn-ui.voice-on { background: linear-gradient(135deg, #1d4ed8, #2563eb); border-color: #fde68a; }
+  .btn-ui.muted { background: linear-gradient(135deg, #991b1b, #dc2626); border-color: #fecaca; }
+  .btn-ui:active { transform: scale(0.95); }
+
+  /* تنبيه صوتي مختصر عند الحاجة */
+  #voice-status-toast {
+    display: none; align-self: flex-start; pointer-events: auto;
+    background: rgba(15, 23, 42, 0.92); color: #fde68a; border: 1px solid #f59e0b;
+    padding: 5px 12px; border-radius: 14px; font-size: 11px; font-weight: bold;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.2);
+  }
+
+  /* الشاشة البانورامية الخضراء الشفافة القابلة للطي */
+  #holo-screen {
+    position: absolute; top: 82px; left: 50%; transform: translateX(-50%); z-index: 30;
+    width: 92%; max-width: 560px; background: rgba(16, 185, 129, 0.28);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: 2px solid rgba(16, 185, 129, 0.9); border-radius: 16px;
+    padding: 14px; color: #042f2e; box-shadow: 0 8px 25px rgba(16, 185, 129, 0.28);
+    display: none; text-align: center; max-height: 75vh; overflow-y: auto;
+  }
+  #holo-screen h3 { color: #064e3b; margin-bottom: 6px; font-size: 15px; border-bottom: 1px solid rgba(6,78,59,0.3); padding-bottom: 4px; }
+  #holo-screen p { font-size: 12px; line-height: 1.5; font-weight: 600; margin-bottom: 8px; }
+  .pitch-box {
+    background: rgba(255, 255, 255, 0.9); border: 1px solid #059669; border-radius: 10px;
+    padding: 8px 10px; margin-bottom: 8px; text-align: right; font-size: 11px; line-height: 1.55; color: #064e3b;
+  }
+  .teleport-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+  .tp-btn {
+    background: rgba(255,255,255,0.92); border: 1px solid #059669; color: #064e3b;
+    padding: 6px 4px; border-radius: 8px; font-size: 11px; font-weight: bold; cursor: pointer;
+  }
+  .tp-btn:hover { background: #10b981; color: #fff; }
+
+  /* نوافذ الحجز والاستفسار الطبي */
+  .modal-panel {
+    position: absolute; top: 82px; left: 50%; transform: translateX(-50%); z-index: 30;
+    width: 92%; max-width: 500px; background: rgba(255, 255, 255, 0.97);
+    border: 2px solid #0b4f6c; border-radius: 16px; padding: 15px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22); display: none;
+    max-height: 75vh; overflow-y: auto; color: #0f172a;
+  }
+  .modal-header {
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 2px solid #e2e8f0; padding-bottom: 8px; margin-bottom: 10px;
+  }
+  .modal-header h3 { font-size: 15px; color: #0b4f6c; }
+  .close-btn {
+    background: #ef4444; color: #fff; border: none; border-radius: 8px;
+    padding: 4px 10px; font-size: 12px; font-weight: bold; cursor: pointer;
+  }
+  .form-group { margin-bottom: 9px; }
+  .form-group label { display: block; font-size: 12px; font-weight: bold; margin-bottom: 3px; color: #1e293b; }
+  .form-group input, .form-group select, .form-group textarea {
+    width: 100%; padding: 7px 9px; border: 1px solid #94a3b8; border-radius: 8px;
+    font-size: 12px; font-family: inherit; background: #f8fafc;
+  }
+  .submit-btn {
+    width: 100%; background: linear-gradient(135deg, #0b4f6c, #0284c7); color: #fff;
+    border: none; padding: 9px; border-radius: 10px; font-size: 13px; font-weight: bold; cursor: pointer;
+  }
+  .wa-btn {
+    display: block; text-align: center; margin-top: 8px; background: #16a34a; color: #fff;
+    text-decoration: none; padding: 8px; border-radius: 10px; font-size: 12px; font-weight: bold;
+  }
+  .status-box {
+    margin-top: 8px; padding: 8px; border-radius: 8px; background: #ecfdf5;
+    border: 1px solid #10b981; color: #065f46; font-size: 12px; font-weight: bold; display: none;
+  }
+
+  /* أزرار التحكم بالمشي مدمجة في الزاوية السفلية */
+  #controls-pad {
+    position: absolute; bottom: 34px; right: 16px; z-index: 30;
+    display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 46px); gap: 6px;
+    pointer-events: auto; touch-action: none;
+  }
+  .ctrl-btn {
+    background: rgba(255, 255, 255, 0.92); border: 2px solid #0b4f6c; color: #0b4f6c;
+    border-radius: 11px; font-size: 17px; font-weight: bold; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.18); cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent;
+  }
+  .ctrl-btn:active, .ctrl-btn.active { background: #0b4f6c; color: #fff; transform: scale(0.95); }
+
+  /* شريط الحقوق السفلي التفاعلي لواتساب المطور */
+  #footer-credit {
+    position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); z-index: 25;
+    background: rgba(255, 255, 255, 0.95); color: #0b4f6c; padding: 4px 14px;
+    border-radius: 12px; font-size: 11px; font-weight: bold; border: 1.5px solid #b45309;
+    white-space: nowrap; text-decoration: none; box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+    pointer-events: auto; cursor: pointer;
+  }
+  #footer-credit:hover { background: #0b4f6c; color: #ffffff; }
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+
+<div id="top-bar">
+  <div class="top-row">
+    <div class="badge" id="room-indicator">📍 مستشفى الأنوار التخصصي - د. رمزي المقطري</div>
+    <div id="action-btns">
+      <button type="button" class="btn-ui voice-on" id="voice-toggle-btn" onclick="toggleVoiceMute()">🔊 صوت الأفتار: مفتوح</button>
+      <button type="button" class="btn-ui" onclick="speakWelcome()">🗣️ ترحيب صوتي</button>
+      <button type="button" class="btn-ui green" onclick="openPanel('booking-panel')">📅 حجز واستفسار</button>
+      <button type="button" class="btn-ui" onclick="openPanel('holo-screen')">🟢 بانوراما</button>
+    </div>
+  </div>
+  <div id="voice-status-toast"></div>
+</div>
+
+<!-- الشاشة البانورامية الخضراء الشفافة -->
+<div id="holo-screen">
+  <h3>🏥 مستشفى الأنوار التخصصي | Al-Anwar Specialized Hospital</h3>
+  <p>إدارة وتأسيس: <b>الدكتور رمزي المقطري</b> — جولة طبية تفاعلية عبر منظومة ثري دي اكسيس (3D Axis).</p>
+
+  <div class="pitch-box">
+    <b>💡 خدمات المستشفى ومزايا الجولة التفاعلية:</b><br>
+    • <b>الأقسام الطبية:</b> الاستعلامات، الصيدلية، الأشعة X-Ray، المختبر، العمليات، أجنحة الرقود (101 - 102)، والعيون وتخطيط القلب ECG.<br>
+    • <b>الحجز والاستفسار المباشر:</b> إرسال طلبات المواعيد والاستفسارات مباشرة إلى واتساب المستشفى (<b>967733661234</b>).<br>
+    • <b>مزايا 3D Axis:</b> تشغيل سريع وخفيف على الهواتف والنظارات عبر المتصفح مع إضاءة مشرقة وتنقل سهل.
+  </div>
+
+  <div class="teleport-grid">
+    <button class="tp-btn" onclick="teleportTo(0, 12, 0)">🏢 الاستعلامات</button>
+    <button class="tp-btn" onclick="teleportTo(-11, 10, -Math.PI/2)">💊 الصيدلية</button>
+    <button class="tp-btn" onclick="teleportTo(11, 10, Math.PI/2)">🪑 صالة الانتظار</button>
+    <button class="tp-btn" onclick="teleportTo(-11, -2, -Math.PI/2)">☢️ الأشعة X-Ray</button>
+    <button class="tp-btn" onclick="teleportTo(11, -2, Math.PI/2)">🔬 المختبر الطبي</button>
+    <button class="tp-btn" onclick="teleportTo(-11, -14, -Math.PI/2)">⚕️ غرفة العمليات</button>
+    <button class="tp-btn" onclick="teleportTo(11, -14, Math.PI/2)">🛏️ رقود 101 و 102</button>
+    <button class="tp-btn" onclick="teleportTo(0, -18, 0)">💓 العيون والقلب</button>
+    <button class="tp-btn" onclick="closeAllPanels()" style="background:#ef4444;color:#fff;border-color:#b91c1c;">✖ إغلاق</button>
+  </div>
+</div>
+
+<!-- نافذة الحجز والاستفسار الطبي المربوطة برقم الدكتور رمزي المقطري -->
+<div class="modal-panel" id="booking-panel">
+  <div class="modal-header">
+    <h3>📅 حجز موعد أو استفسار - مستشفى الأنوار</h3>
+    <button class="close-btn" onclick="closeAllPanels()">✖</button>
+  </div>
+  <div class="form-group">
+    <label>الاسم الكامل للمراجع / المريض</label>
+    <input type="text" id="pat-name" placeholder="اكتب اسمك هنا...">
+  </div>
+  <div class="form-group">
+    <label>القسم أو الخدمة المطلوبة</label>
+    <select id="pat-dept">
+      <option value="الاستعلامات العامة">مكتب الاستعلامات العامة</option>
+      <option value="الأشعة السينية X-Ray">قسم الأشعة السينية (X-Ray)</option>
+      <option value="المختبر الطبي والتحاليل">المختبر الطبي والتحاليل</option>
+      <option value="أجنحة الرقود (101 - 102)">حجز سرير في أجنحة الرقود</option>
+      <option value="عيادة العيون وتخطيط القلب">عيادة العيون وتخطيط القلب (ECG)</option>
+      <option value="صيدلية الأنوار التخصصي">استفسار عن أدوية الصيدلية</option>
+    </select>
+  </div>
+  <div class="form-group">
+    <label>تفاصيل الحجز أو الاستفسار</label>
+    <textarea id="pat-note" rows="2" placeholder="اكتب الموعد المناسب أو سؤالك..."></textarea>
+  </div>
+  <button class="submit-btn" onclick="submitBooking()">✅ تأكيد الحجز وإصدار رقم التذكرة</button>
+  <a class="wa-btn" id="wa-booking-link" target="_blank" href="https://wa.me/967733661234?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%20%D9%85%D8%B3%D8%AA%D8%B4%D9%81%D9%89%20%D8%A7%D9%84%D8%A3%D9%86%D9%88%D8%A7%D8%B1%20%D8%A7%D9%84%D8%AA%D8%AE%D8%B5%D8%B5%D9%8A%20(%D8%AF.%20%D8%B1%D9%85%D8%B2%D9%8A%20%D8%A7%D9%84%D9%85%D9%82%D8%B7%D8%B1%D9%8A)%20-%20%D8%A3%D8%B1%D8%BA%D8%A8%20%D8%A8%D8%AD%D8%AC%D8%B2%20%D8%A3%D9%88%20%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1">📲 إرسال الحجز عبر واتساب المستشفى (967733661234)</a>
+  <div class="status-box" id="booking-result"></div>
+</div>
+
+<!-- أزرار الحركة في الزاوية السفلية -->
+<div id="controls-pad">
+  <div></div>
+  <button type="button" class="ctrl-btn" id="btn-up" aria-label="أمام">▲</button>
+  <div></div>
+  <button type="button" class="ctrl-btn" id="btn-left" aria-label="يسار">◀</button>
+  <button type="button" class="ctrl-btn" id="btn-down" aria-label="خلف">▼</button>
+  <button type="button" class="ctrl-btn" id="btn-right" aria-label="يمين">▶</button>
+</div>
+
+<!-- رابط واتساب المطور في الأسفل -->
+<a id="footer-credit" target="_blank" href="https://wa.me/967737219181?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%20%D8%A3%D8%B3%D8%AA%D8%A7%D8%B0%20%D8%B9%D9%85%D8%B1%20%D8%AD%D8%B3%D8%A7%D9%86%20%D8%B9%D8%A8%D8%B1%D9%87%20-%20%D8%AA%D9%88%D8%A7%D8%B5%D9%84%20%D8%A8%D8%AE%D8%B5%D9%88%D8%B5%20%D8%AA%D8%B5%D8%A7%D9%85%D9%8A%D9%85%203D%20Axis">
+  تصميم المطور الأستاذ عمر حسان عبره | 00967737219181 📲
+</a>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+  const HOSPITAL_WHATSAPP = '967733661234';
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xb8d8eb);
+  scene.fog = new THREE.Fog(0xe6f2f8, 28, 70);
+
+  const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 100);
+  camera.position.set(0, 1.7, 15);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "low-power" });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+  const hemiLight = new THREE.HemisphereLight(0xffffff, 0xf8fafc, 1.28);
+  hemiLight.position.set(0, 20, 0);
+  scene.add(hemiLight);
+
+  const dirLight = new THREE.DirectionalLight(0xffffff, 0.7);
+  dirLight.position.set(12, 26, 16);
+  scene.add(dirLight);
+
+  // اللون الموحد لكل الجدران داخل وخارج المستشفى (#b8d8eb)
+  function createUnifiedClinicWallTexture(repeatCount) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#b8d8eb';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const sheen = ctx.createLinearGradient(0, 0, 0, 512);
+    sheen.addColorStop(0, 'rgba(255, 255, 255, 0.20)');
+    sheen.addColorStop(0.55, 'rgba(255, 255, 255, 0.04)');
+    sheen.addColorStop(1, 'rgba(15, 76, 92, 0.08)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, 512, 512);
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 256);
+    ctx.lineTo(512, 256);
+    ctx.stroke();
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.repeat.set(Math.max(1, repeatCount), 1);
+    return tex;
+  }
+
+  function createCheckerTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256; canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillRect(128, 128, 128, 128);
+    ctx.strokeStyle = '#92400e'; ctx.lineWidth = 3;
+    ctx.strokeRect(0, 0, 256, 256);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(18, 22);
+    return tex;
+  }
+
+  function createCeilingTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256; canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillRect(18, 18, 220, 220);
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, 248, 248);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(22, 22, 212, 212);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(18, 22);
+    return tex;
+  }
+
+  function createSignTexture(mainText, subText = "", bg = '#0b4f6c', fg = '#ffffff') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 768; canvas.height = 192;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 768, 192);
+    ctx.strokeStyle = '#d97706'; ctx.lineWidth = 10;
+    ctx.strokeRect(6, 6, 756, 180);
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (subText) {
+      ctx.font = 'bold 42px Tahoma, Arial';
+      ctx.fillText(mainText, 384, 68);
+      ctx.fillStyle = '#fde68a';
+      ctx.font = 'bold 30px Arial, sans-serif';
+      ctx.fillText(subText, 384, 132);
+    } else {
+      ctx.font = 'bold 44px Tahoma, Arial';
+      ctx.fillText(mainText, 384, 96);
+    }
+    return new THREE.CanvasTexture(canvas);
+  }
+
+  function createHealthPosterTexture(title, line1, line2, bgTop = '#0369a1', bgBottom = '#0ea5e9', headerBg = '#082f49') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 640; canvas.height = 320;
+    const ctx = canvas.getContext('2d');
+
+    const bodyGrad = ctx.createLinearGradient(0, 64, 640, 320);
+    bodyGrad.addColorStop(0, bgTop);
+    bodyGrad.addColorStop(1, bgBottom);
+    ctx.fillStyle = bodyGrad;
+    ctx.fillRect(0, 0, 640, 320);
+
+    ctx.fillStyle = headerBg;
+    ctx.fillRect(0, 0, 640, 64);
+
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, 632, 312);
+
+    ctx.fillStyle = '#fde68a';
+    ctx.font = 'bold 28px Tahoma, Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, 320, 33);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 27px Tahoma, Arial';
+    ctx.fillText(line1, 320, 142);
+
+    ctx.fillStyle = '#fef3c7';
+    ctx.font = 'bold 22px Tahoma, Arial';
+    ctx.fillText(line2, 320, 210);
+
+    ctx.fillStyle = '#e0f2fe';
+    ctx.font = 'bold 18px Tahoma, Arial';
+    ctx.fillText("مستشفى الأنوار التخصصي - د. رمزي المقطري", 320, 278);
+
+    return new THREE.CanvasTexture(canvas);
+  }
+
+  const matFloor = new THREE.MeshLambertMaterial({ map: createCheckerTexture() });
+  const matCeiling = new THREE.MeshBasicMaterial({ map: createCeilingTexture() });
+  const matUnifiedWall = new THREE.MeshLambertMaterial({ color: 0xb8d8eb, side: THREE.DoubleSide });
+  const matWoodTrim = new THREE.MeshPhongMaterial({ color: 0xb45309, specular: 0xfde68a, shininess: 95 });
+  const matDarkLegs = new THREE.MeshPhongMaterial({ color: 0x0f172a, specular: 0x64748b, shininess: 95 });
+  const matGlass = new THREE.MeshPhongMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.45, shininess: 100 });
+  const matDeskBlue = new THREE.MeshPhongMaterial({ color: 0x1d4ed8, specular: 0x93c5fd, shininess: 90 });
+  const matDeskWoodTop = new THREE.MeshPhongMaterial({ color: 0xd97706, specular: 0xfef3c7, shininess: 85 });
+  const matBlueMedical = new THREE.MeshLambertMaterial({ color: 0x0284c7 });
+  const matGreenMedical = new THREE.MeshLambertMaterial({ color: 0x10b981 });
+  const matChrome = new THREE.MeshPhongMaterial({ color: 0xcbd5e1, specular: 0xffffff, shininess: 100 });
+  const matScreenGlow = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(36, 44), matFloor);
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(36, 44), matCeiling);
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.y = 4.5;
+  scene.add(ceiling);
+
+  // الجدران الخارجية للمستشفى من الخارج والداخل بلون الجدار الموحد (#b8d8eb)
+  const extNorthWall = new THREE.Mesh(new THREE.PlaneGeometry(36.4, 4.5), matUnifiedWall);
+  extNorthWall.position.set(0, 2.25, 22.22);
+  scene.add(extNorthWall);
+
+  const extSouthWall = new THREE.Mesh(new THREE.PlaneGeometry(36.4, 4.5), matUnifiedWall);
+  extSouthWall.position.set(0, 2.25, -22.22);
+  scene.add(extSouthWall);
+
+  const extWestWall = new THREE.Mesh(new THREE.PlaneGeometry(44.4, 4.5), matUnifiedWall);
+  extWestWall.rotation.y = Math.PI / 2;
+  extWestWall.position.set(-18.22, 2.25, 0);
+  scene.add(extWestWall);
+
+  const extEastWall = new THREE.Mesh(new THREE.PlaneGeometry(44.4, 4.5), matUnifiedWall);
+  extEastWall.rotation.y = -Math.PI / 2;
+  extEastWall.position.set(18.22, 2.25, 0);
+  scene.add(extEastWall);
+
+  for (let z = -18; z <= 16; z += 6) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(28, 0.08, 0.35), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
+    strip.position.set(0, 4.45, z);
+    scene.add(strip);
+  }
+
+  const colliders = [];
+  function addWall(x, y, z, w, h, d, themeKey = 'corridor') {
+    const wallLength = Math.max(w, d);
+    const repeats = Math.max(1, wallLength / 2.0);
+
+    const wallMat = new THREE.MeshLambertMaterial({
+      map: createUnifiedClinicWallTexture(repeats),
+      color: 0xb8d8eb,
+      side: THREE.DoubleSide
+    });
+
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+
+    const trimBottom = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.15, d + 0.06), matWoodTrim);
+    trimBottom.position.set(x, 0.075, z);
+    scene.add(trimBottom);
+
+    const trimTop = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.15, d + 0.06), matWoodTrim);
+    trimTop.position.set(x, h - 0.075, z);
+    scene.add(trimTop);
+
+    const pillarSize = 0.09;
+    if (w >= d) {
+      const pLeft = new THREE.Mesh(new THREE.BoxGeometry(pillarSize, h, d + 0.07), matWoodTrim);
+      pLeft.position.set(x - w/2, y, z);
+      scene.add(pLeft);
+      const pRight = new THREE.Mesh(new THREE.BoxGeometry(pillarSize, h, d + 0.07), matWoodTrim);
+      pRight.position.set(x + w/2, y, z);
+      scene.add(pRight);
+    } else {
+      const pFront = new THREE.Mesh(new THREE.BoxGeometry(w + 0.07, h, pillarSize), matWoodTrim);
+      pFront.position.set(x, y, z - d/2);
+      scene.add(pFront);
+      const pBack = new THREE.Mesh(new THREE.BoxGeometry(w + 0.07, h, pillarSize), matWoodTrim);
+      pBack.position.set(x, y, z + d/2);
+      scene.add(pBack);
+    }
+
+    colliders.push({ minX: x - w/2 - 0.45, maxX: x + w/2 + 0.45, minZ: z - d/2 - 0.45, maxZ: z + d/2 + 0.45 });
+  }
+
+  function addSign(mainText, subText, x, y, z, rotY = 0, w = 3.6, h = 0.9, bg = '#0b4f6c') {
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ map: createSignTexture(mainText, subText, bg) })
+    );
+    sign.position.set(x, y, z);
+    sign.rotation.y = rotY;
+    scene.add(sign);
+  }
+
+  function addHealthPoster(title, line1, line2, x, y, z, rotY = 0, bgTop = '#0369a1', bgBottom = '#0ea5e9', headerBg = '#082f49') {
+    const poster = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.1, 1.55),
+      new THREE.MeshBasicMaterial({ map: createHealthPosterTexture(title, line1, line2, bgTop, bgBottom, headerBg) })
+    );
+    poster.position.set(x, y, z);
+    poster.rotation.y = rotY;
+    scene.add(poster);
+  }
+
+  addWall(0, 2.25, 22, 36, 4.5, 0.4, 'corridor');
+  addWall(0, 2.25, -22, 36, 4.5, 0.4, 'eyeHeart');
+
+  addWall(-18, 2.25, 13, 0.4, 4.5, 18, 'pharmacy');
+  addWall(-18, 2.25, -2, 0.4, 4.5, 12, 'xray');
+  addWall(-18, 2.25, -15, 0.4, 4.5, 14, 'surgery');
+
+  addWall(18, 2.25, 13, 0.4, 4.5, 18, 'waiting');
+  addWall(18, 2.25, -2, 0.4, 4.5, 12, 'lab');
+  addWall(18, 2.25, -15, 0.4, 4.5, 14, 'ward');
+
+  addWall(-5, 2.25, 16, 0.3, 4.5, 6, 'corridor');
+  addWall(-5, 2.25, 5, 0.3, 4.5, 8, 'corridor');
+  addWall(-5, 2.25, -7, 0.3, 4.5, 8, 'corridor');
+  addWall(-5, 2.25, -18, 0.3, 4.5, 6, 'corridor');
+
+  addWall(5, 2.25, 16, 0.3, 4.5, 6, 'corridor');
+  addWall(5, 2.25, 5, 0.3, 4.5, 8, 'corridor');
+  addWall(5, 2.25, -7, 0.3, 4.5, 8, 'corridor');
+  addWall(5, 2.25, -18, 0.3, 4.5, 6, 'corridor');
+
+  addWall(-11.5, 2.25, 4, 13, 4.5, 0.3, 'pharmacy');
+  addWall(-11.5, 2.25, -8, 13, 4.5, 0.3, 'xray');
+  addWall(11.5, 2.25, 4, 13, 4.5, 0.3, 'waiting');
+  addWall(11.5, 2.25, -8, 13, 4.5, 0.3, 'lab');
+  addWall(11.5, 2.25, -15, 13, 4.5, 0.3, 'ward');
+
+  addHealthPoster(
+    "🩺 رعاية صحية متكاملة 24/7",
+    "تشخيص دقيق ومتابعة مستمرة للمرضى",
+    "إشراف طبي بإدارة د. رمزي المقطري",
+    -4.8, 2.35, 10.5, Math.PI / 2, '#0369a1', '#0284c7', '#082f49'
+  );
+  addHealthPoster(
+    "🛡️ سلامة المرضى والوقاية الصحية",
+    "تعقيم صارم ومعايير جودة طبية عالية",
+    "التزام مستمر بصحة وسلامة المجتمع",
+    4.8, 2.35, -2.0, -Math.PI / 2, '#047857', '#059669', '#064e3b'
+  );
+  addHealthPoster(
+    "💚 الصحة العامة والوقاية المبكرة",
+    "الفحص الدوري يحمي الأسرة ويعزز التعافي",
+    "احجز استشارتك مباشرة عبر واتساب المستشفى",
+    -4.8, 2.35, -13.5, Math.PI / 2, '#b45309', '#d97706', '#451a03'
+  );
+
+  function createRealisticStaffTexture(name, role, uniformColor, skinTone, hairColor, hasGlasses = false) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 1024;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 512, 1024);
+
+    const shadowGrad = ctx.createRadialGradient(256, 995, 10, 256, 995, 140);
+    shadowGrad.addColorStop(0, 'rgba(15, 23, 42, 0.45)');
+    shadowGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = shadowGrad;
+    ctx.fillRect(100, 965, 312, 55);
+
+    ctx.fillStyle = '#1e3a8a';
+    ctx.fillRect(185, 640, 62, 340);
+    ctx.fillRect(265, 640, 62, 340);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.ellipse(216, 985, 40, 18, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(296, 985, 40, 18, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = uniformColor;
+    ctx.beginPath();
+    ctx.roundRect(145, 275, 222, 410, 32);
+    ctx.fill();
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    ctx.fillStyle = '#0284c7';
+    ctx.beginPath();
+    ctx.moveTo(215, 275); ctx.lineTo(297, 275); ctx.lineTo(256, 390); ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = uniformColor;
+    ctx.beginPath(); ctx.roundRect(102, 290, 48, 255, 22); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(362, 290, 48, 255, 22); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = skinTone;
+    ctx.beginPath(); ctx.arc(126, 560, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(386, 560, 22, 0, Math.PI * 2); ctx.fill();
+
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.arc(256, 315, 58, 0.1 * Math.PI, 0.9 * Math.PI);
+    ctx.stroke();
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath(); ctx.arc(312, 375, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 3; ctx.stroke();
+
+    ctx.fillStyle = skinTone;
+    ctx.fillRect(232, 225, 48, 55);
+
+    ctx.beginPath();
+    ctx.ellipse(256, 175, 62, 76, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = hairColor;
+    ctx.beginPath();
+    ctx.arc(256, 152, 65, Math.PI, 2 * Math.PI);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.ellipse(234, 168, 11, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(278, 168, 11, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath(); ctx.arc(234, 168, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(278, 168, 4.5, 0, Math.PI * 2); ctx.fill();
+
+    if (hasGlasses) {
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(218, 158, 32, 20);
+      ctx.strokeRect(262, 158, 32, 20);
+      ctx.beginPath(); ctx.moveTo(250, 168); ctx.lineTo(262, 168); ctx.stroke();
+    }
+
+    ctx.strokeStyle = '#9f1239';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(256, 198, 22, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(11, 79, 108, 0.94)';
+    ctx.beginPath(); ctx.roundRect(46, 16, 420, 74, 18); ctx.fill();
+    ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 4; ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 26px Tahoma, Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(name, 256, 48);
+    ctx.fillStyle = '#fde68a';
+    ctx.font = 'bold 20px Tahoma, Arial';
+    ctx.fillText(role, 256, 78);
+
+    return new THREE.CanvasTexture(canvas);
+  }
+
+  const staffBillboards = [];
+  function createStaffPortrait(x, z, name, role, uniformColor = '#ffffff', skinTone = '#f5d0a9', hairColor = '#1e293b', hasGlasses = false) {
+    const tex = createRealisticStaffTexture(name, role, uniformColor, skinTone, hairColor, hasGlasses);
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.1, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 2.3), mat);
+    mesh.position.set(x, 1.15, z);
+    scene.add(mesh);
+    staffBillboards.push(mesh);
+    return mesh;
+  }
+
+  addSign(
+    "مستشفى الأنوار التخصصي - د. رمزي المقطري",
+    "Al-Anwar Specialized Hospital | Dr. Ramzi Al-Maqtari",
+    0, 3.6, 7.5, 0, 5.6, 1.15
+  );
+
+  const deskGroup = new THREE.Group();
+  const deskBase = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 1.05, 24, 1, false, -Math.PI/2, Math.PI), matDeskBlue);
+  deskBase.position.y = 0.525;
+  deskGroup.add(deskBase);
+  const deskTop = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 0.08, 24, 1, false, -Math.PI/2, Math.PI), matDeskWoodTop);
+  deskTop.position.y = 1.08;
+  deskGroup.add(deskTop);
+  const monitor = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.05), matScreenGlow);
+  monitor.position.set(0, 1.38, 1.6);
+  deskGroup.add(monitor);
+  deskGroup.position.set(0, 0, 7.5);
+  scene.add(deskGroup);
+  colliders.push({ minX: -2.3, maxX: 2.3, minZ: 7.2, maxZ: 9.8 });
+  createStaffPortrait(0, 7.7, "د. رمزي المقطري", "إدارة واستعلامات المستشفى", "#ffffff", "#f1c27d", "#0f172a", true);
+
+  addSign("صالة الانتظار والاستراحة", "Waiting & Lounge Area", 5.2, 3.3, 10, -Math.PI/2, 3.8, 0.95);
+  function createWaitingBench(x, z, rotY) {
+    const g = new THREE.Group();
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.08, 0.55), matDarkLegs);
+    frame.position.y = 0.45;
+    g.add(frame);
+
+    const seatPositions = [-0.8, 0, 0.8];
+    seatPositions.forEach((sx) => {
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.09, 0.52), matBlueMedical);
+      seat.position.set(sx, 0.52, 0);
+      g.add(seat);
+
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.56, 0.08), matBlueMedical);
+      back.position.set(sx, 0.82, -0.22);
+      g.add(back);
+
+      const legOffsets = [
+        [-0.25, 0.2], [0.25, 0.2],
+        [-0.25, -0.2], [0.25, -0.2]
+      ];
+      legOffsets.forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.46, 12), matDarkLegs);
+        leg.position.set(sx + lx, 0.23, lz);
+        g.add(leg);
+
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.035, 12), matWoodTrim);
+        foot.position.set(sx + lx, 0.017, lz);
+        g.add(foot);
+      });
+    });
+
+    g.position.set(x, 0, z);
+    g.rotation.y = rotY;
+    scene.add(g);
+  }
+
+  createWaitingBench(13.5, 10, -Math.PI / 2);
+  createWaitingBench(11, 14.5, Math.PI);
+  createWaitingBench(11, 5.5, 0);
+  createWaitingBench(-3.6, 15, Math.PI / 2);
+
+  const coffeeTable = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.06, 20), matGlass);
+  coffeeTable.position.set(11, 0.45, 10);
+  scene.add(coffeeTable);
+  const tableLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.35, 0.45, 16), matDarkLegs);
+  tableLeg.position.set(11, 0.225, 10);
+  scene.add(tableLeg);
+
+  function addPlant(x, z) {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.22, 0.5, 16), matWoodTrim);
+    pot.position.set(x, 0.25, z); scene.add(pot);
+    const leaves = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 14), matGreenMedical);
+    leaves.position.set(x, 0.75, z); scene.add(leaves);
+  }
+  addPlant(15.5, 14.5); addPlant(15.5, 5.5); addPlant(-3.8, 19); addPlant(3.8, 19);
+
+  addSign("صيدلية الأنوار التخصصي", "Al-Anwar Smart Pharmacy", -5.2, 3.3, 10, Math.PI/2, 3.8, 0.95, '#065f46');
+  const pharmCounter = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.05, 4.5), matDeskBlue);
+  pharmCounter.position.set(-10, 0.525, 10); scene.add(pharmCounter);
+  const pharmTop = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 4.6), matWoodTrim);
+  pharmTop.position.set(-10, 1.08, 10); scene.add(pharmTop);
+  for (let y = 0.8; y <= 2.8; y += 0.65) {
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.06, 6), matChrome);
+    shelf.position.set(-17.4, y, 10); scene.add(shelf);
+    for (let z = 7.5; z <= 12.5; z += 0.7) {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.32, 0.4), z % 1.4 === 0 ? matBlueMedical : matGreenMedical);
+      box.position.set(-17.4, y + 0.19, z); scene.add(box);
+    }
+  }
+  createStaffPortrait(-11.2, 10, "د. طارق العبدلي", "صيدلي إكلينيكي AI", "#ffffff", "#e0ac69", "#1e293b", true);
+
+  addSign("قسم الأشعة السينية", "X-Ray & Imaging Unit", -5.2, 3.3, -2, Math.PI/2, 3.8, 0.95);
+  const xrayBed = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.75, 0.85), matChrome);
+  xrayBed.position.set(-12, 0.375, -2); scene.add(xrayBed);
+  const xrayArch = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.22, 12, 24, Math.PI), matBlueMedical);
+  xrayArch.rotation.y = Math.PI / 2;
+  xrayArch.position.set(-12.5, 0.75, -2); scene.add(xrayArch);
+  const xrayViewer = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.1, 1.8), new THREE.MeshBasicMaterial({ color: 0xbae6fd }));
+  xrayViewer.position.set(-17.7, 1.8, -2); scene.add(xrayViewer);
+  createStaffPortrait(-11, -0.5, "د. وليد الشامي", "أخصائي أشعة تشخيصية", "#e0f2fe", "#f1c27d", "#334155", false);
+
+  addSign("المختبر الطبي والتحاليل", "Medical & Diagnostic Lab", 5.2, 3.3, -2, -Math.PI/2, 3.8, 0.95);
+  const labBench = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.9, 1.1), matDeskBlue);
+  labBench.position.set(11.5, 0.45, -2); scene.add(labBench);
+  const labTop = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.07, 1.2), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+  labTop.position.set(11.5, 0.93, -2); scene.add(labTop);
+  const microBase = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.08, 16), matChrome);
+  microBase.position.set(10.5, 1.0, -2); scene.add(microBase);
+  const microTube = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.35, 12), matBlueMedical);
+  microTube.position.set(10.5, 1.2, -2); microTube.rotation.z = 0.3; scene.add(microTube);
+  const analyzer = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.65, 0.6), matChrome);
+  analyzer.position.set(12.5, 1.28, -2); scene.add(analyzer);
+  createStaffPortrait(11.5, -3.2, "د. ماجد الوصابي", "استشاري مختبرات طبية", "#ffffff", "#e0ac69", "#0f172a", true);
+
+  addSign("غرفة العمليات الجراحية", "Operating Theater", -5.2, 3.3, -14, Math.PI/2, 3.8, 0.95, '#991b1b');
+  const opTable = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.85, 0.85), matGreenMedical);
+  opTable.position.set(-12, 0.425, -14); scene.add(opTable);
+  const lampArm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.6), matChrome);
+  lampArm.position.set(-12, 3.7, -14); scene.add(lampArm);
+  const lampDish = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.55, 0.15, 24), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  lampDish.position.set(-12, 2.85, -14); scene.add(lampDish);
+  createStaffPortrait(-12, -12.8, "د. حسام النجار", "استشاري جراحة عامة", "#d1fae5", "#f1c27d", "#1e293b", true);
+
+  addSign("أجنحة الرقود (101 - 102)", "Inpatient Wards 101 & 102", 5.2, 3.3, -14, -Math.PI/2, 3.8, 0.95);
+  function createHospitalBed(x, z, roomNum, blanketMat = matBlueMedical) {
+    const g = new THREE.Group();
+    const bedLegCoords = [
+      [-0.92, -0.44], [0.92, -0.44],
+      [-0.92,  0.44], [0.92,  0.44]
+    ];
+    bedLegCoords.forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.42, 12), matDarkLegs);
+      leg.position.set(lx, 0.21, lz);
+      g.add(leg);
+
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.075, 0.03, 12), matWoodTrim);
+      pad.position.set(lx, 0.015, lz);
+      g.add(pad);
+    });
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.22, 1.02), matChrome);
+    frame.position.y = 0.52; g.add(frame);
+
+    const mattress = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.18, 0.96), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+    mattress.position.y = 0.72; g.add(mattress);
+
+    const blanket = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.2, 0.98), blanketMat);
+    blanket.position.set(-0.32, 0.73, 0); g.add(blanket);
+
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.62), new THREE.MeshLambertMaterial({ color: 0xe0f2fe }));
+    pillow.position.set(0.72, 0.85, 0); g.add(pillow);
+
+    const ivPole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.85), matDarkLegs);
+    ivPole.position.set(0.88, 0.92, 0.62); g.add(ivPole);
+    const ivBag = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.24), matGlass);
+    ivBag.position.set(0.88, 1.72, 0.62); g.add(ivBag);
+
+    const ecgBox = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.28, 0.24), matScreenGlow);
+    ecgBox.position.set(0.88, 1.12, -0.62); g.add(ecgBox);
+
+    const numSign = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.32), new THREE.MeshBasicMaterial({ map: createSignTexture(roomNum, "", '#0b4f6c') }));
+    numSign.position.set(0, 1.55, 0); g.add(numSign);
+
+    g.position.set(x, 0, z);
+    scene.add(g);
+  }
+
+  createHospitalBed(15.2, -9.6,  "101 - سرير 1", matBlueMedical);
+  createHospitalBed(15.2, -11.6, "101 - سرير 2", matGreenMedical);
+  createHospitalBed(15.2, -13.6, "101 - سرير 3", matBlueMedical);
+
+  createHospitalBed(15.2, -16.6, "102 - سرير 4", matGreenMedical);
+  createHospitalBed(15.2, -18.6, "102 - سرير 5", matBlueMedical);
+  createHospitalBed(15.2, -20.6, "102 - سرير 6", matGreenMedical);
+
+  createStaffPortrait(10.2, -11.5, "ممرض. خالد سالم", "رعاية أجنحة الرقود", "#e0f2fe", "#e0ac69", "#0f172a", false);
+
+  addSign("عيادة العيون وتخطيط القلب", "Eye & ECG Heart Clinic", 0, 3.3, -21.7, 0, 4.8, 0.95);
+  const ecgBed = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.65, 0.8), matBlueMedical);
+  ecgBed.position.set(-1.5, 0.325, -19.5); scene.add(ecgBed);
+  const eyeChart = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.4), new THREE.MeshBasicMaterial({ map: createSignTexture("E Ш M 3", "", '#ffffff', '#000000') }));
+  eyeChart.position.set(2.2, 1.8, -21.75); scene.add(eyeChart);
+  createStaffPortrait(0.5, -19.5, "د. عمر الحداد", "استشاري قلب وعيون", "#ffffff", "#f1c27d", "#1e293b", true);
+
+  // ========================================================
+  // نظام صوت الأفتار: الصوت الافتراضي للمتصفح مع كتم وفتح
+  // ========================================================
+  let isVoiceMuted = false;
+  let currentZoneKey = '';
+  let toastTimer = null;
+
+  const zoneDescriptions = {
+    corridor:  "أنت الآن في البهو الرئيسي والاستعلامات لمستشفى الأنوار التخصصي بإدارة الدكتور رمزي المقطري.",
+    pharmacy:  "هذا قسم صيدلية الأنوار التخصصي لصرف الأدوية وتوضيح الجرعات والتعليمات.",
+    waiting:   "هذه صالة الانتظار والاستراحة المخصصة للمراجعين والمرافقين.",
+    xray:      "هذا قسم الأشعة السينية للتصوير التشخيصي الطبي.",
+    lab:       "هذا المختبر الطبي والتحاليل لإجراء الفحوصات المخبرية.",
+    surgery:   "هذه غرفة العمليات الجراحية المجهزة للتدخلات الجراحية.",
+    ward:      "هذه أجنحة الرقود المرقمة من 101 إلى 102 لمتابعة المرضى المنومين.",
+    eyeHeart:  "هذه عيادة العيون وتخطيط القلب لفحص النظر وتقييم صحة القلب."
+  };
+
+  function showVoiceToast(msg) {
+    const toast = document.getElementById('voice-status-toast');
+    if (!toast) return;
+    toast.textContent = msg;
+    toast.style.display = 'block';
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toast.style.display = 'none'; }, 3500);
+  }
+
+  function avatarSpeak(text, forceEvenIfMuted = false) {
+    if (isVoiceMuted && !forceEvenIfMuted) return;
+    if (!text) return;
+
+    if (!('speechSynthesis' in window)) {
+      showVoiceToast("🎙️ " + text);
+      return;
+    }
+
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'ar-SA';
+      utter.pitch = 1.0;
+      utter.rate = 1.0;
+      utter.volume = 1.0;
+
+      window.speechSynthesis.speak(utter);
+      showVoiceToast("🎙️ " + text);
+    } catch (_) {
+      showVoiceToast("🎙️ " + text);
+    }
+  }
+
+  function toggleVoiceMute() {
+    isVoiceMuted = !isVoiceMuted;
+    const btn = document.getElementById('voice-toggle-btn');
+    if (isVoiceMuted) {
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      btn.textContent = "🔇 صوت الأفتار: مكتوم";
+      btn.classList.remove('voice-on');
+      btn.classList.add('muted');
+      showVoiceToast("🔇 تم كتم صوت الأفتار");
+    } else {
+      btn.textContent = "🔊 صوت الأفتار: مفتوح";
+      btn.classList.remove('muted');
+      btn.classList.add('voice-on');
+      avatarSpeak("تم فتح صوت الأفتار.", true);
+    }
+  }
+
+  function speakWelcome() {
+    avatarSpeak("أهلاً بكم في مستشفى الأنوار التخصصي بإدارة الدكتور رمزي المقطري.");
+  }
+
+  function closeAllPanels() {
+    document.getElementById('holo-screen').style.display = 'none';
+    document.getElementById('booking-panel').style.display = 'none';
+  }
+
+  function openPanel(id) {
+    const target = document.getElementById(id);
+    const isOpen = target.style.display === 'block';
+    closeAllPanels();
+    if (!isOpen) {
+      target.style.display = 'block';
+      if (id === 'booking-panel') {
+        avatarSpeak("نافذة الحجز والاستفسار جاهزة لإرسال طلبك إلى واتساب المستشفى.");
+      } else if (id === 'holo-screen') {
+        avatarSpeak("الشاشة البانورامية مفتوحة للانتقال بين أقسام المستشفى.");
+      }
+    }
+  }
+
+  function submitBooking() {
+    const name = document.getElementById('pat-name').value.trim() || 'مراجع كريم';
+    const dept = document.getElementById('pat-dept').value;
+    const note = document.getElementById('pat-note').value.trim();
+    const ticket = 'ANW-' + Math.floor(1000 + Math.random() * 9000);
+    const resBox = document.getElementById('booking-result');
+    resBox.style.display = 'block';
+    resBox.innerHTML = `✅ تم تسجيل طلبك بنجاح! رقم التذكرة: <b>${ticket}</b><br>المراجع: ${name} | القسم: ${dept}<br>سيتم الإرسال إلى واتساب المستشفى (${HOSPITAL_WHATSAPP}).`;
+
+    const waText = encodeURIComponent(
+      `حجز/استفسار مستشفى الأنوار التخصصي (${ticket})\nالإدارة: د. رمزي المقطري\nالاسم: ${name}\nالقسم: ${dept}\nالتفاصيل: ${note || 'طلب موعد'}`
+    );
+    document.getElementById('wa-booking-link').href = `https://wa.me/${HOSPITAL_WHATSAPP}?text=${waText}`;
+
+    avatarSpeak(`تم تسجيل طلبك باسم ${name} في قسم ${dept} برقم تذكرة ${ticket}.`);
+  }
+
+  let yaw = 0;
+  const moveState = { forward: false, backward: false, left: false, right: false };
+
+  function bindBtn(id, prop) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const startMove = (e) => {
+      if (e && e.cancelable) e.preventDefault();
+      if (e) e.stopPropagation();
+      moveState[prop] = true;
+      el.classList.add('active');
+    };
+    const stopMove = (e) => {
+      if (e && e.cancelable) e.preventDefault();
+      if (e) e.stopPropagation();
+      moveState[prop] = false;
+      el.classList.remove('active');
+    };
+    el.addEventListener('touchstart', startMove, { passive: false });
+    el.addEventListener('touchend', stopMove, { passive: false });
+    el.addEventListener('touchcancel', stopMove, { passive: false });
+    el.addEventListener('mousedown', startMove);
+    el.addEventListener('mouseup', stopMove);
+    el.addEventListener('mouseleave', stopMove);
+  }
+
+  bindBtn('btn-up', 'forward');
+  bindBtn('btn-down', 'backward');
+  bindBtn('btn-left', 'left');
+  bindBtn('btn-right', 'right');
+
+  window.addEventListener('blur', () => {
+    moveState.forward = moveState.backward = moveState.left = moveState.right = false;
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') moveState.forward = true;
+    if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') moveState.backward = true;
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moveState.left = true;
+    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moveState.right = true;
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') moveState.forward = false;
+    if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') moveState.backward = false;
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moveState.left = false;
+    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moveState.right = false;
+  });
+
+  let isDragging = false, prevX = 0;
+  const domEl = renderer.domElement;
+  domEl.addEventListener('touchstart', (e) => {
+    if (e.touches.length > 0) {
+      isDragging = true;
+      prevX = e.touches[0].clientX;
+    }
+  }, { passive: true });
+  domEl.addEventListener('touchmove', (e) => {
+    if (!isDragging || e.touches.length === 0) return;
+    const dx = e.touches[0].clientX - prevX;
+    yaw -= dx * 0.006;
+    prevX = e.touches[0].clientX;
+  }, { passive: true });
+  domEl.addEventListener('touchend', () => { isDragging = false; }, { passive: true });
+
+  domEl.addEventListener('mousedown', (e) => { isDragging = true; prevX = e.clientX; });
+  window.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - prevX;
+    yaw -= dx * 0.005;
+    prevX = e.clientX;
+  });
+  window.addEventListener('mouseup', () => { isDragging = false; });
+
+  function checkCollision(nx, nz) {
+    for (let c of colliders) {
+      if (nx > c.minX && nx < c.maxX && nz > c.minZ && nz < c.maxZ) return true;
+    }
+    return false;
+  }
+
+  function detectZoneKey(x, z) {
+    if (x < -5 && z > 4) return 'pharmacy';
+    if (x > 5 && z > 4) return 'waiting';
+    if (x < -5 && z <= 4 && z > -8) return 'xray';
+    if (x > 5 && z <= 4 && z > -8) return 'lab';
+    if (x < -5 && z <= -8) return 'surgery';
+    if (x > 5 && z <= -8) return 'ward';
+    if (z <= -16) return 'eyeHeart';
+    return 'corridor';
+  }
+
+  function updateRoomIndicator(shouldAnnounce = true) {
+    const x = camera.position.x, z = camera.position.z;
+    const ind = document.getElementById('room-indicator');
+    const zone = detectZoneKey(x, z);
+
+    if (zone === 'pharmacy') ind.textContent = "💊 صيدلية الأنوار التخصصي";
+    else if (zone === 'waiting') ind.textContent = "🪑 صالة الانتظار والاستراحة";
+    else if (zone === 'xray') ind.textContent = "☢️ قسم الأشعة السينية X-Ray";
+    else if (zone === 'lab') ind.textContent = "🔬 المختبر الطبي المتكامل";
+    else if (zone === 'surgery') ind.textContent = "⚕️ غرفة العمليات الجراحية";
+    else if (zone === 'ward') ind.textContent = "🛏️ أجنحة الرقود المرقمة (101 - 102)";
+    else if (zone === 'eyeHeart') ind.textContent = "💓 عيادة العيون وتخطيط القلب";
+    else ind.textContent = "📍 مستشفى الأنوار التخصصي - د. رمزي المقطري";
+
+    if (zone !== currentZoneKey) {
+      currentZoneKey = zone;
+      if (shouldAnnounce && zoneDescriptions[zone]) {
+        avatarSpeak(zoneDescriptions[zone]);
+      }
+    }
+  }
+
+  function teleportTo(x, z, rotY) {
+    camera.position.set(x, 1.7, z);
+    yaw = rotY;
+    closeAllPanels();
+    const zone = detectZoneKey(x, z);
+    currentZoneKey = zone;
+    updateRoomIndicator(false);
+    if (zoneDescriptions[zone]) avatarSpeak(zoneDescriptions[zone]);
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+
+    staffBillboards.forEach((sb) => {
+      sb.lookAt(camera.position.x, sb.position.y, camera.position.z);
+    });
+
+    if (moveState.left) yaw += 0.04;
+    if (moveState.right) yaw -= 0.04;
+
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = yaw;
+
+    const speed = 0.16;
+    let dx = 0, dz = 0;
+    if (moveState.forward) {
+      dx -= Math.sin(yaw) * speed;
+      dz -= Math.cos(yaw) * speed;
+    }
+    if (moveState.backward) {
+      dx += Math.sin(yaw) * speed;
+      dz += Math.cos(yaw) * speed;
+    }
+
+    if (dx !== 0 || dz !== 0) {
+      const nextX = camera.position.x + dx;
+      const nextZ = camera.position.z + dz;
+      if (!checkCollision(nextX, camera.position.z)) camera.position.x = nextX;
+      if (!checkCollision(camera.position.x, nextZ)) camera.position.z = nextZ;
+      updateRoomIndicator(true);
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  currentZoneKey = detectZoneKey(camera.position.x, camera.position.z);
+  animate();
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+</script>
+</body>
+</html>
